@@ -37,6 +37,7 @@ for (const needle of [
   '[data-row-key^="workspace:"]',
   '--dsh-workspace-indent',
   'data-wss-workspace-hidden',
+  'data-wss-picker-hidden',
   'position-anchor',
   'anchor-name',
 ]) {
@@ -73,6 +74,25 @@ if (missing.length > 0) {
   assert.match(rows, /data-row-key=\{`workspace:\$\{group\.key\}`\}/, 'workspace rows expose workspace:<key>')
   assert.match(tree, /buildGroup\(\s*workspace\.workspaceId,\s*workspace\.workspaceId/, 'real workspace group key equals workspaceId')
   assert.match(tree, /UNGROUPED_KEY = ''/, 'ungrouped group has the empty key')
+
+  // The new-session picker hides rows by visible Workspace title. Its pinned
+  // add row is the structural marker, and every localized add label it may
+  // render must be copied into the plugin's set.
+  const pickerPath = join(packages, 'dsh-client-ui-workspace/src/client/WorkspacePicker.tsx')
+  const localesPath = join(packages, 'dsh-client-ui-workspace/src/client/locales.ts')
+  if (!existsSync(pickerPath) || !existsSync(localesPath)) {
+    console.log('contract.test: skip picker checks (workspace picker sources not found)')
+  } else {
+    const picker = readFileSync(pickerPath, 'utf8')
+    const locales = readFileSync(localesPath, 'utf8')
+    assert.ok(picker.includes('footer: addEntries'), 'picker pins its add row in the menu footer')
+    assert.ok(picker.includes('workspaceDisplayTitle('), 'picker rows use the displayed Workspace title')
+    const addLabels = [...locales.matchAll(/'menu\.addWorkspace': '([^']+)'/g)].map((match) => match[1])
+    assert.ok(addLabels.length >= 8, 'all picker add labels are discoverable')
+    for (const label of addLabels) {
+      assert.ok(client.includes(label), 'client.js copies the picker add label ' + label)
+    }
+  }
 
   const assetDir = join(packages, 'dsh-web-frontend/dist/assets')
   const mapPath = existsSync(join(assetDir, 'index-Ciz7DZxv.js.map'))

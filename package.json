@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-show",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Adds a \"Shown workspaces\" section to the sidebar's view-options menu for choosing which workspaces appear in the Workspaces list.",
   "type": "module",

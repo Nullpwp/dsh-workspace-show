@@ -32,6 +32,12 @@ window.__ModuleLoader__.load({
     const ENTRY_ID = 'dsh-workspace-show:view-options'
     const STORAGE_KEY = 'dsh-workspace-show:hidden-workspaces.v1'
     const HIDDEN_ATTR = 'data-wss-workspace-hidden'
+    const PICKER_HIDDEN_ATTR = 'data-wss-picker-hidden'
+    /** The picker menu's pinned add row, in every locale the shipped picker declares. */
+    const PICKER_ADD_LABELS = new Set([
+      '添加工作区…', 'Add workspace…', 'ワークスペースを追加…', 'Agregar espacio de trabajo…',
+      'Ajouter un espace de travail…', 'Arbeitsbereich hinzufügen…', 'Добавить рабочее пространство…', 'Adicionar espaço de trabalho…',
+    ])
     const DEFAULT_WORKSPACE_TITLE = 'default-workspace'
     const HEADER_SELECTOR = '[data-sidebar-workspace-header]'
     const MENU_SELECTOR = '[role="menu"][data-menu-material]'
@@ -243,6 +249,30 @@ window.__ModuleLoader__.load({
       return null
     }
 
+    /**
+     * Every open Workspace picker viewport. The picker pins its "Add
+     * workspace" row in the menu footer, and that footer plus the localized
+     * label is what tells it apart from the sidebar's view-options menu.
+     */
+    function findPickerViewports() {
+      const found = []
+      if (typeof document === 'undefined') return found
+      for (const menu of document.querySelectorAll(MENU_SELECTOR)) {
+        const sections = menu.querySelectorAll(':scope > div[role="presentation"]')
+        if (sections.length < 2) continue
+        const footer = sections[sections.length - 1]
+        let hasAdd = false
+        for (const button of footer.querySelectorAll('button')) {
+          if (PICKER_ADD_LABELS.has((button.textContent || '').trim())) {
+            hasAdd = true
+            break
+          }
+        }
+        if (hasAdd) found.push(sections[0])
+      }
+      return found
+    }
+
     /** Track the open view-options viewport, re-locating whenever it is replaced. */
     function useViewOptionsViewport() {
       const [viewport, setViewport] = useState(null)
@@ -322,7 +352,7 @@ window.__ModuleLoader__.load({
     function createSection(ctx, controller) {
       return function WorkspaceVisibilitySection({ useWorkspaces }) {
         const t = useTranslate(ctx)
-        useSyncExternalStore(controller.subscribe, controller.getVersion, controller.getVersion)
+        const storeVersion = useSyncExternalStore(controller.subscribe, controller.getVersion, controller.getVersion)
         const items = typeof useWorkspaces === 'function'
           ? useWorkspaces((state) => (state && Array.isArray(state.items) ? state.items : EMPTY_ITEMS))
           : EMPTY_ITEMS
@@ -348,6 +378,16 @@ window.__ModuleLoader__.load({
           }
           if (ids.length > 0) controller.retain(ids)
         }, [phase, items])
+
+        // Feed the new-session picker the titles it must hide.
+        useEffect(() => {
+          const labels = []
+          for (const item of items) {
+            if (!item || typeof item.workspaceId !== 'string') continue
+            if (controller.isHidden(item.workspaceId)) labels.push(workspaceTitle(item, t))
+          }
+          controller.setHiddenLabels(labels)
+        }, [items, t, storeVersion])
 
         if (!viewport || !createPortal) return null
 
@@ -438,6 +478,7 @@ window.__ModuleLoader__.load({
 
     function createController() {
       const Hidden = new Set()
+      let hiddenLabels = new Set()
       const listeners = new Set()
       let version = 0
       let storageOk = true
@@ -498,17 +539,41 @@ window.__ModuleLoader__.load({
       const apply = () => {
         if (typeof document === 'undefined') return
         const area = document.querySelector(LIST_SELECTOR)
-        if (!area) return
-        const rows = area.querySelectorAll(ROW_SELECTOR)
-        for (const row of rows) {
-          const raw = row.getAttribute('data-row-key') || ''
-          const id = raw.slice('workspace:'.length)
-          if (!id) continue
-          const section = row.closest(SECTION_SELECTOR)
-          if (!section) continue
-          if (Hidden.has(id)) section.setAttribute(HIDDEN_ATTR, '')
-          else if (section.hasAttribute(HIDDEN_ATTR)) section.removeAttribute(HIDDEN_ATTR)
+        if (area) {
+          const rows = area.querySelectorAll(ROW_SELECTOR)
+          for (const row of rows) {
+            const raw = row.getAttribute('data-row-key') || ''
+            const id = raw.slice('workspace:'.length)
+            if (!id) continue
+            const section = row.closest(SECTION_SELECTOR)
+            if (!section) continue
+            if (Hidden.has(id)) section.setAttribute(HIDDEN_ATTR, '')
+            else if (section.hasAttribute(HIDDEN_ATTR)) section.removeAttribute(HIDDEN_ATTR)
+          }
         }
+        applyPicker()
+      }
+
+      /** Hide picker rows whose Workspace title is hidden. */
+      const applyPicker = () => {
+        if (typeof document === 'undefined') return
+        for (const viewport of findPickerViewports()) {
+          for (const button of viewport.querySelectorAll('button[role="menuitem"]')) {
+            const label = (button.textContent || '').trim()
+            if (hiddenLabels.has(label)) {
+              if (!button.hasAttribute(PICKER_HIDDEN_ATTR)) button.setAttribute(PICKER_HIDDEN_ATTR, '')
+              if (!button.disabled) button.disabled = true
+            } else if (button.hasAttribute(PICKER_HIDDEN_ATTR)) {
+              button.removeAttribute(PICKER_HIDDEN_ATTR)
+              button.disabled = false
+            }
+          }
+        }
+      }
+
+      const setHiddenLabels = (labels) => {
+        hiddenLabels = new Set(labels)
+        applyPicker()
       }
 
       const scheduleApply = () => {
@@ -581,6 +646,11 @@ window.__ModuleLoader__.load({
         if (typeof document !== 'undefined') {
           const marked = document.querySelectorAll('[' + HIDDEN_ATTR + ']')
           for (const node of marked) node.removeAttribute(HIDDEN_ATTR)
+          const pickerMarked = document.querySelectorAll('[' + PICKER_HIDDEN_ATTR + ']')
+          for (const node of pickerMarked) {
+            node.removeAttribute(PICKER_HIDDEN_ATTR)
+            if (node instanceof HTMLButtonElement) node.disabled = false
+          }
         }
         listeners.clear()
       }
@@ -592,6 +662,7 @@ window.__ModuleLoader__.load({
         toggle,
         showAll,
         retain,
+        setHiddenLabels,
         storageError: () => !storageOk,
         start,
         dispose,
