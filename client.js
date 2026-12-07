@@ -93,6 +93,7 @@ window.__ModuleLoader__.load({
 .wss-menu-check { flex:none; display:inline-flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-primary); }
 .wss-menu-check svg { width:14px; height:14px; }
 [${HIDDEN_ATTR}] { display:none !important; }
+[${PICKER_HIDDEN_ATTR}] { display:none !important; }
 `
 
     function ensureStyles() {
@@ -560,12 +561,14 @@ window.__ModuleLoader__.load({
         for (const viewport of findPickerViewports()) {
           for (const button of viewport.querySelectorAll('button[role="menuitem"]')) {
             const label = (button.textContent || '').trim()
+            const cell = button.parentElement || button
             if (hiddenLabels.has(label)) {
-              if (!button.hasAttribute(PICKER_HIDDEN_ATTR)) button.setAttribute(PICKER_HIDDEN_ATTR, '')
+              if (!cell.hasAttribute(PICKER_HIDDEN_ATTR)) cell.setAttribute(PICKER_HIDDEN_ATTR, '')
               if (!button.disabled) button.disabled = true
-            } else if (button.hasAttribute(PICKER_HIDDEN_ATTR)) {
-              button.removeAttribute(PICKER_HIDDEN_ATTR)
-              button.disabled = false
+            } else {
+              if (cell.hasAttribute(PICKER_HIDDEN_ATTR)) cell.removeAttribute(PICKER_HIDDEN_ATTR)
+              if (button.hasAttribute(PICKER_HIDDEN_ATTR)) button.removeAttribute(PICKER_HIDDEN_ATTR)
+              if (button.disabled) button.disabled = false
             }
           }
         }
@@ -649,7 +652,9 @@ window.__ModuleLoader__.load({
           const pickerMarked = document.querySelectorAll('[' + PICKER_HIDDEN_ATTR + ']')
           for (const node of pickerMarked) {
             node.removeAttribute(PICKER_HIDDEN_ATTR)
+            const inside = node.querySelector ? node.querySelector('button') : null
             if (node instanceof HTMLButtonElement) node.disabled = false
+            if (inside instanceof HTMLButtonElement) inside.disabled = false
           }
         }
         listeners.clear()

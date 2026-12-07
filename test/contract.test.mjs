@@ -43,6 +43,8 @@ for (const needle of [
 ]) {
   assert.ok(client.includes(needle), `client.js must reference ${needle}`)
 }
+assert.ok(client.includes('[${PICKER_HIDDEN_ATTR}] { display:none !important; }'), 'picker rows are fully hidden, not only disabled')
+assert.ok(client.includes('button.parentElement'), 'picker cells are marked so the whole row collapses')
 assert.ok(client.includes('menuitemcheckbox'), 'workspace rows expose checkbox menu semantics')
 assert.ok(client.includes('dsh-workspace-show:hidden-workspaces.v1'), 'per-browser preference key is present')
 
